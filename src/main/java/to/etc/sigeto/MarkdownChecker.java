@@ -592,14 +592,37 @@ public class MarkdownChecker {
 	 * still report it as an error, so that the build stops and the change gets
 	 * reviewed and committed before the site is published.
 	 */
+	/**
+	 * Queue the repair of a stale link in the current page's source. Pages
+	 * included from elsewhere (see {@link ContentInclude}) are not repaired:
+	 * their source belongs to another project, or is a cached clone that the
+	 * next update would overwrite. Returns false when nothing was queued.
+	 */
+	private boolean addLinkFix(Node node, String sourceUrl, String newUrl) {
+		if(null != m_currentItem.getInclude())
+			return false;
+		m_linkFixList.add(new LinkFix(m_currentItem, lineNumber(node), sourceUrl, newUrl));
+		return true;
+	}
+
+	/** What to tell about a stale link in an included page, which is not repaired automatically. */
+	private String includedFix() {
+		ContentInclude include = m_currentItem.getInclude();
+		return " - this page is included from " + (null == include ? "elsewhere" : include.getLocation())
+			+ ", so change it there (" + m_currentItem.getFile() + ")";
+	}
+
 	private void checkMovedReference(Node node, String url, String path, String kind) {
 		String sourceUrl = sourceUrl(node, url);
 		String target = m_moveMap.getTarget(path);
 		if(null != target) {
 			String newUrl = moveURL(url, target);
-			m_linkFixList.add(new LinkFix(m_currentItem, lineNumber(node), sourceUrl, newUrl));
-			m_errorList.add(new Message(m_currentItem, lineNumber(node), MsgType.Error,
-				kind + " link to moved document: " + sourceUrl + " is now at " + newUrl + " (fixed in the source; review and commit it)"));
+			if(addLinkFix(node, sourceUrl, newUrl))
+				m_errorList.add(new Message(m_currentItem, lineNumber(node), MsgType.Error,
+					kind + " link to moved document: " + sourceUrl + " is now at " + newUrl + " (fixed in the source; review and commit it)"));
+			else
+				m_errorList.add(new Message(m_currentItem, lineNumber(node), MsgType.Error,
+					kind + " link to moved document: " + sourceUrl + " is now at " + newUrl + includedFix()));
 			return;
 		}
 
@@ -608,9 +631,12 @@ public class MarkdownChecker {
 		List<String> candidateList = m_content.findPathsByName(name);
 		if(candidateList.size() == 1) {
 			String newUrl = moveURL(url, candidateList.get(0));
-			m_linkFixList.add(new LinkFix(m_currentItem, lineNumber(node), sourceUrl, newUrl));
-			m_errorList.add(new Message(m_currentItem, lineNumber(node), MsgType.Error,
-				kind + " link to moved document: " + sourceUrl + " - the only '" + name + "' in the site is at " + newUrl + " (fixed in the source; check it and commit it)"));
+			if(addLinkFix(node, sourceUrl, newUrl))
+				m_errorList.add(new Message(m_currentItem, lineNumber(node), MsgType.Error,
+					kind + " link to moved document: " + sourceUrl + " - the only '" + name + "' in the site is at " + newUrl + " (fixed in the source; check it and commit it)"));
+			else
+				m_errorList.add(new Message(m_currentItem, lineNumber(node), MsgType.Error,
+					kind + " link to moved document: " + sourceUrl + " - the only '" + name + "' in the site is at " + newUrl + includedFix()));
 			return;
 		}
 

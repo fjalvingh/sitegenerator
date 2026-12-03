@@ -243,6 +243,8 @@ public class Util {
 		if(pos == -1)
 			throw new IOException("No extension for file: " + imgFile.getAbsolutePath());
 		String suffix = imgFile.getName().substring(pos + 1);
+		if(suffix.equalsIgnoreCase("svg"))
+			return getSvgDimension(imgFile);
 		Iterator<ImageReader> iter = ImageIO.getImageReadersBySuffix(suffix);
 		while(iter.hasNext()) {
 			ImageReader reader = iter.next();
@@ -260,6 +262,63 @@ public class Util {
 			}
 		}
 		throw new IOException("Not a known image file: " + imgFile.getAbsolutePath());
+	}
+
+	/**
+	 * The size of an SVG image, which ImageIO cannot read: the width and height
+	 * of its root element when both are plain lengths (a bare number or px), else
+	 * the size of its viewBox. A size in % or another unit has no pixel value, so
+	 * the viewBox decides then too.
+	 */
+	static Dimension getSvgDimension(File imgFile) throws IOException {
+		javax.xml.stream.XMLInputFactory factory = javax.xml.stream.XMLInputFactory.newFactory();
+		factory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+		factory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+		try(InputStream is = new FileInputStream(imgFile)) {
+			javax.xml.stream.XMLStreamReader reader = factory.createXMLStreamReader(is);
+			try {
+				while(reader.hasNext()) {
+					if(reader.next() != javax.xml.stream.XMLStreamConstants.START_ELEMENT)
+						continue;
+					if(!"svg".equals(reader.getLocalName()))
+						break;
+					double width = svgLength(reader.getAttributeValue(null, "width"));
+					double height = svgLength(reader.getAttributeValue(null, "height"));
+					if(width > 0 && height > 0)
+						return new Dimension((int) Math.round(width), (int) Math.round(height));
+					String viewBox = reader.getAttributeValue(null, "viewBox");
+					if(viewBox != null) {
+						String[] parts = viewBox.trim().split("[\\s,]+");
+						if(parts.length == 4) {
+							double w = Double.parseDouble(parts[2]);
+							double h = Double.parseDouble(parts[3]);
+							if(w > 0 && h > 0)
+								return new Dimension((int) Math.round(w), (int) Math.round(h));
+						}
+					}
+					break;
+				}
+			} finally {
+				reader.close();
+			}
+		} catch(javax.xml.stream.XMLStreamException | NumberFormatException x) {
+			throw new IOException("Not a readable svg image: " + imgFile.getAbsolutePath() + ": " + x.getMessage(), x);
+		}
+		throw new IOException("An svg image without a size (no width and height, no viewBox): " + imgFile.getAbsolutePath());
+	}
+
+	/** A length in pixels, or -1 when it is absent or not in pixels. */
+	private static double svgLength(String value) {
+		if(value == null)
+			return -1;
+		String v = value.trim();
+		if(v.endsWith("px"))
+			v = v.substring(0, v.length() - 2).trim();
+		try {
+			return Double.parseDouble(v);
+		} catch(NumberFormatException x) {
+			return -1;
+		}
 	}
 
 	/**

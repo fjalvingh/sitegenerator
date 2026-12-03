@@ -57,6 +57,8 @@ A site source directory (the `-i` argument) must contain two subdirectories:
       photo.png         a resource used by that article
       sub-article/
         index.md         a nested article (a directory inside its parent)
+    other-project/
+      include.txt      an article whose content lives elsewhere (see below)
   templates/          jte templates and static theme assets (css, img, ...)
     base.jte           the main page template (required, invoked for every page)
     redirect.jte       optional template for moved-document redirect pages
@@ -75,10 +77,161 @@ Rules:
   as-is into the output, preserving its relative path.
 - A directory whose name is exactly 8 digits in `yyyymmdd` form (year
   2024-2099) is treated as a **blog entry** rather than a regular article.
+- A directory holding only an `include.txt` takes its content from another
+  directory or git repository; see "Content included from elsewhere" below.
 
 Markdown files (`.md`, `.mdown`) are rendered to `.html` files with the same
 base name; every other file under `content/` is copied to the output
 unchanged.
+
+### Content included from elsewhere
+
+The pages of one part of the site can live outside the site's own `content/`
+directory. The typical case is a software project whose documentation is kept
+in that project's own repository, next to its code, but should also be part of
+the site - without copying it, and without it going stale.
+
+To do that, give the part its directory in the site as usual, but put nothing
+in it except a file called `include.txt` that says where the content really is:
+
+```
+content/
+  software/
+    index.md
+    020-topological-router/
+      include.txt         the only file here
+```
+
+`include.txt`:
+
+```
+# The router's documentation lives in its own repository
+git@github.com:fjalvingh/topologicalrouter/docs
+```
+
+and in that repository:
+
+```
+topologicalrouter/
+  src/...
+  docs/
+    index.md              becomes the page software/020-topological-router/index.html
+    overview.png
+    routing/
+      index.md            becomes software/020-topological-router/routing/index.html
+```
+
+#### How it works
+
+While scanning `content/`, the generator looks for an `include.txt` in each
+directory. When it finds one, it scans the directory that file names *instead
+of* the directory holding it, but keeps everything it finds at the place of the
+directory holding it. So in the example the site has an article
+`software/020-topological-router` exactly as if `docs/` had been copied there:
+
+- The directory name in the site (`020-topological-router`) decides the url
+  and the position in the menu. The name of the included directory (`docs`)
+  plays no part.
+- The included directory must have an `index.md` (or `index.mdown`); it
+  becomes the page of that place in the site. Its subdirectories become
+  sub-articles, its other files resources, following the normal rules of
+  "Site layout" - including blog entries in `yyyymmdd` directories.
+- Its pages get the same checks as every other page: dangling links, missing
+  images, unknown `#anchors`, variables and tags.
+- The pages take their created and modified dates from the git history of the
+  repository they come from, or from the file system when they are not in one.
+
+Each include is reported in the build output:
+
+```
+include: cloning git@github.com:fjalvingh/topologicalrouter into /home/me/.cache/sigeto/includes/github.com/fjalvingh/topologicalrouter
+include: software/020-topological-router <- /home/me/.cache/sigeto/includes/github.com/fjalvingh/topologicalrouter/docs
+```
+
+#### Where the content can come from
+
+`include.txt` holds exactly one location. Empty lines and lines starting with
+`#` are ignored, so the file can say why the include is there.
+
+| Location | Meaning |
+|---|---|
+| `~/git/router/WeaveRouter-java/docs` | a local directory, starting with `~/` |
+| `/home/me/git/router/docs` | a local directory, absolute |
+| `../../../router/docs` | a local directory, relative to the directory holding `include.txt` |
+| `git@github.com:owner/repo/docs` | the directory `docs` inside a git repository, over ssh |
+| `https://github.com/owner/repo/docs` | the same over https |
+| `git@github.com:owner/repo` | the root of the repository itself |
+| `git@host:group/sub/repo.git//docs` | `//` says where the repository ends and the directory starts |
+| `git@github.com:owner/repo/docs#v2.0` | a branch or tag instead of the repository's default branch |
+| `file:///srv/git/repo.git//docs` | a repository on this machine, mostly useful for trying things out |
+
+Without `//`, the first two path segments are taken as the repository
+(`owner/repo`, the GitHub and Codeberg layout) and the rest as the directory
+inside it. For a server with deeper paths, such as a GitLab subgroup, use `//`.
+
+A local directory is used as it is on disk, uncommitted changes included,
+which makes it the convenient choice while writing. A git location only ever
+shows what has been pushed to that branch, which makes it the right choice for
+a site that is built elsewhere, or by someone else.
+
+#### Git repositories and the cache
+
+A git repository is cloned into a cache directory the first time it is needed:
+`$XDG_CACHE_HOME/sigeto/includes/<host>/<repository>`, which is
+`~/.cache/sigeto/includes/...` when `XDG_CACHE_HOME` is not set. Every build
+then fetches that branch again and resets the clone to it, so the site always
+shows what the repository holds at the moment it is built. Each repository is
+fetched only once per build, however many includes point into it, and every
+`#ref` gets a clone of its own.
+
+- The clone is a full clone, not a shallow one, because the page dates come
+  from the history of each file.
+- Git is run with your own git and ssh configuration, so a private repository
+  works when `git clone` of it works for you on the command line.
+- When the update fails - no network, the server is down - the build goes on
+  with the cached copy and prints a warning. When there is no cached copy yet,
+  the build stops.
+- The cache is only a copy: never edit files in it, the next build throws the
+  changes away. To start afresh, delete the directory; the next build clones
+  it again.
+
+#### Writing pages that are included
+
+The included pages are written in the other project, but they are rendered as
+part of the site, so:
+
+- Links and images are relative to the page's place *in the site*. Links that
+  stay inside the included directory (`routing/index.md`, `overview.png`) work
+  both in the site and when the repository is viewed on its own, e.g. on
+  GitHub. Links that leave it (`../../index.md`, to another page of the site)
+  only work in the site.
+- A link to something in the project but outside the included directory (say
+  `../src/Main.java`) cannot work in the site and fails the build; use a full
+  `https://` url for that.
+- The site's `${variables}` and its Markdown extensions work in included pages
+  too, but the other project's own Markdown viewer will not know them.
+
+#### Rules and limitations
+
+- A directory with an `include.txt` may contain nothing else.
+- Includes do not nest: an included tree may not contain an `include.txt`.
+- Files and directories in an included tree whose name starts with `.` are
+  skipped, so pointing at the root of a repository does not publish `.git` or
+  an IDE's settings.
+- Errors name a page by its place in the site
+  (`software/020-topological-router/index.md(12)`); the file itself is in the
+  included directory.
+- Stale links are not repaired in included pages. Where the generator rewrites
+  a link to a moved document in the site's own sources (see "Moved documents"),
+  in an included page it only reports it, together with the real file, because
+  that source belongs to another project - or is a cached clone whose changes
+  the next update would discard. Change the link there and push it.
+- Move tracking only looks at the site's own repository. Renaming a page
+  inside the included project therefore gets no redirect page, and links in
+  the site to its old name are reported as broken.
+- A build with git includes needs network access (or a filled cache), and a
+  change pushed to the included project only shows up in the site the next
+  time the site is built.
 
 ## Markdown features
 
@@ -548,6 +701,10 @@ installs a `pre-commit` and a `pre-push` hook. From then on:
 - A commit that does not touch the site is not checked at all.
 - The generator jar is built with maven if it is missing or older than its own
   sources, so a freshly cloned or updated submodule needs no separate build.
+- Pages included from another repository (see "Content included from
+  elsewhere") are fetched and checked as part of the build, but a change in that
+  repository does not trigger the hook: it is only checked the next time the
+  site itself is committed or built.
 
 Moves that are only staged are picked up as well: `git mv` an article and the
 very next commit already knows the document moved, rather than reporting every

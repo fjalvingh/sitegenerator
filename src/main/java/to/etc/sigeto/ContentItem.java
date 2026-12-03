@@ -78,6 +78,15 @@ public class ContentItem {
 		return m_level;
 	}
 
+	/**
+	 * The include this item's content comes from, or null when it is part of
+	 * the site's own content directory.
+	 */
+	@Nullable
+	ContentInclude getInclude() {
+		return m_level.getInclude();
+	}
+
 	@NonNull public Content getContent() {
 		return m_content;
 	}

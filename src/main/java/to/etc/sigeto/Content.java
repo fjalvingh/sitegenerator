@@ -46,6 +46,9 @@ public class Content {
 	/** All blog entries in the whole content tree, sorted ascending by blog date - the sitewide global timeline. */
 	private List<ContentLevel> m_allBlogEntries = new ArrayList<>();
 
+	/** Resolves the {@link ContentInclude#FILENAME} files found while scanning. */
+	private final ContentInclude.Resolver m_includeResolver = new ContentInclude.Resolver();
+
 	public static Content create(File root) {
 		Content content = new Content();
 		content.initialize(root);
@@ -130,13 +133,35 @@ public class Content {
 	private ContentLevel scanContent(StringBuilder sb, @Nullable ContentLevel parentLevel, File root, ContentType type) {
 		int len = sb.length();
 		String levelPath = sb.toString();
-		ContentLevel level = new ContentLevel(root, levelPath, type, parentLevel);
-
 		File[] files = root.listFiles();
 		if(null == files || files.length == 0) {
 			return null;
 		}
+
+		ContentInclude parentInclude = null == parentLevel ? null : parentLevel.getInclude();
+		ContentLevel level;
+		File includeFile = new File(root, ContentInclude.FILENAME);
+		if(includeFile.isFile()) {
+			//-- This directory's content lives elsewhere
+			if(null != parentInclude)
+				throw new MessageException(includeFile + ": includes do not nest, and this is inside the content included from " + parentInclude.getLocation());
+			if(files.length != 1)
+				throw new MessageException(root + ": a directory with an " + ContentInclude.FILENAME + " cannot contain anything else");
+			ContentInclude include = m_includeResolver.resolve(includeFile);
+			System.out.println("include: " + (levelPath.isEmpty() ? "/" : levelPath) + " <- " + include.getDirectory());
+			root = include.getDirectory();
+			files = root.listFiles();
+			if(null == files)
+				throw new MessageException(includeFile + ": cannot list " + root);
+			level = new ContentLevel(root, levelPath, type, parentLevel, include);
+		} else {
+			level = new ContentLevel(root, levelPath, type, parentLevel);
+		}
+
 		for(File file : files) {
+			//-- An included directory may well be a repository root, or hold an IDE's or a tool's dotfiles
+			if(null != level.getInclude() && file.getName().startsWith("."))
+				continue;
 			sb.setLength(len);
 			if(len > 0)
 				sb.append('/');

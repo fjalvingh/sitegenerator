@@ -33,6 +33,15 @@ java -jar target/sitegen-jar-with-dependencies.jar -i testsite -o testsite/_outp
   model of the site. `Content` scans `content/` recursively into a tree of
   `ContentLevel`s (directories) containing `ContentItem`s (files). Directories
   named `yyyymmdd` become blog entries (`ContentType.Blog`).
+- `ContentInclude.java` — a content directory holding only an `include.txt`
+  takes its content from the directory that file names: local, or inside a git
+  repository cloned/updated into a cache. `Content.scanContent` swaps the
+  scanned `File` but keeps the level's relative path, so everything keyed on
+  relative paths (urls, links, menu) is unaware of it; `ContentLevel.getName()`
+  therefore comes from the relative path, not the directory. The include is
+  inherited by sub-levels (`ContentLevel.getInclude()`), which is how nesting
+  is refused and how `MarkdownChecker` knows not to queue `LinkFix`es for
+  sources that belong to another project.
 - `MarkdownChecker.java` — wraps the commonmark `Parser`/`HtmlRenderer`,
   splits YAML front matter from Markdown, validates internal links/images
   against the `Content` model (build fails on dangling links), and extracts

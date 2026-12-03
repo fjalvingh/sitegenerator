@@ -32,6 +32,13 @@ final public class ContentLevel {
 
 	private boolean m_hasMarkdown;
 
+	/**
+	 * When this level, or one of its parents, takes its content from somewhere
+	 * else (see {@link ContentInclude}): that include. Null for the site's own content.
+	 */
+	@Nullable
+	private final ContentInclude m_include;
+
 	/** For ContentType.Blog levels: the date parsed from the yyyymmdd directory name. */
 	@Nullable
 	private final LocalDate m_blogDate;
@@ -46,12 +53,21 @@ final public class ContentLevel {
 	private final boolean m_globalBlogRoot;
 
 	public ContentLevel(File levelDirectory, String relativePath, ContentType contentType, @Nullable ContentLevel parentLevel) {
+		this(levelDirectory, relativePath, contentType, parentLevel, null == parentLevel ? null : parentLevel.getInclude());
+	}
+
+	/**
+	 * A level whose directory may not be the one at its place in the content
+	 * tree, because it is included from elsewhere.
+	 */
+	ContentLevel(File levelDirectory, String relativePath, ContentType contentType, @Nullable ContentLevel parentLevel, @Nullable ContentInclude include) {
 		m_levelDirectory = levelDirectory;
+		m_include = include;
 		m_relativePath = relativePath;
 		m_contentType = contentType;
 		m_parentLevel = parentLevel;
 		if(contentType == ContentType.Blog) {
-			m_blogDate = parseBlogDate(levelDirectory.getName());
+			m_blogDate = parseBlogDate(getName());
 			m_globalBlogRoot = parentLevel != null
 				&& "blogs".equalsIgnoreCase(parentLevel.getName())
 				&& parentLevel.getParentLevel() != null
@@ -76,8 +92,24 @@ final public class ContentLevel {
 		}
 	}
 
+	/**
+	 * The name of this level in the site, which is not the name of its
+	 * directory when that directory is included from elsewhere.
+	 */
 	public String getName() {
-		return m_levelDirectory.getName();
+		int slash = m_relativePath.lastIndexOf('/');
+		if(m_relativePath.isEmpty())
+			return m_levelDirectory.getName();
+		return m_relativePath.substring(slash + 1);
+	}
+
+	/**
+	 * The include this level's content comes from, or null when it is part of
+	 * the site's own content directory.
+	 */
+	@Nullable
+	ContentInclude getInclude() {
+		return m_include;
 	}
 
 	@Nullable
