@@ -14,15 +14,17 @@ about working on the generator's own source.
 
 ```
 mvn clean package
-java -jar target/sitegen-jar-with-dependencies.jar -i testsite -o testsite/_output
+java -jar target/sitegen-jar-with-dependencies.jar -i ../site -o ../site/_output
 ```
 
 - Compiles with the Eclipse compiler (ecj) via `maven-compiler-plugin`, JDK 21.
-- `testsite/` is a real example site (checked into the repo) — use it to
-  exercise changes end-to-end rather than inventing a throwaway fixture site.
-  `testsite/_output` is generated output; don't hand-edit it.
+- The site it generates is the project documentation in `../site` (Markdown in
+  `../site/content`, templates in `../site/templates`); generating it is done
+  only to test the documentation. Use it to exercise changes end-to-end rather
+  than inventing a throwaway fixture site. `../site/_output` is generated
+  output; don't hand-edit it.
 - No test suite currently exists (no `src/test`). Verify changes by running
-  the generator against `testsite/` and inspecting the produced HTML.
+  the generator against `../site` and inspecting the produced HTML.
 
 ## Code layout
 
