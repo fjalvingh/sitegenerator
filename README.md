@@ -16,13 +16,13 @@ to GitHub Pages).
 mvn clean package
 ```
 
-This produces `target/sitegen-jar-with-dependencies.jar`, a self-contained
+This produces `target/sitegen.jar`, a self-contained
 shaded jar (see the `maven-shade-plugin` configuration in `pom.xml`).
 
 ## Running
 
 ```
-java -jar target/sitegen-jar-with-dependencies.jar -i <site-root> [-o <output-dir>]
+java -jar target/sitegen.jar -i <site-root> [-o <output-dir>]
 ```
 
 - `-i` / `-input` (required): the root directory of the site source (see
@@ -41,7 +41,7 @@ author's real site content) and can be used to try the generator out, e.g.:
 
 ```
 mvn clean package
-java -jar target/sitegen-jar-with-dependencies.jar -i testsite -o testsite/_output
+java -jar target/sitegen.jar -i testsite -o testsite/_output
 ```
 
 ## Site layout

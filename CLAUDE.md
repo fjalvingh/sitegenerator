@@ -14,7 +14,7 @@ about working on the generator's own source.
 
 ```
 mvn clean package
-java -jar target/sitegen-jar-with-dependencies.jar -i ../site -o ../site/_output
+java -jar target/sitegen.jar -i ../site -o ../site/_output
 ```
 
 - Compiles with the Eclipse compiler (ecj) via `maven-compiler-plugin`, JDK 21.
