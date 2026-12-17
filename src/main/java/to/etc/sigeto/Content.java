@@ -253,6 +253,7 @@ public class Content {
 			case "gif":
 			case "jpg":
 			case "jpeg":
+			case "svg":
 				return ContentFileType.Image;
 
 			case "md":
